@@ -218,9 +218,8 @@ module "cloudfront_distributions" {
       aliases             = ["auth.delta.${var.primary_domain}"]
       acm_certificate_arn = module.communities_only_ssl_certs.cloudfront_certs["keycloak"].arn
     }
-    # Home Connections claim their servers are in the UK, but they currently get geo-located to US
     # Home Connections developer environments are in India
-    geo_restriction_countries = ["GB", "IE", "US", "IN"]
+    geo_restriction_countries = ["GB", "IE", "IN"]
   }
   cpm = {
     alb = module.public_albs.cpm
