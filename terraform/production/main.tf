@@ -350,9 +350,8 @@ module "cloudfront_distributions" {
       aliases             = ["api.delta.${var.primary_domain}"]
       acm_certificate_arn = module.communities_only_ssl_certs.cloudfront_certs["api"].arn
     }
-    ip_allowlist = local.cloudfront_ip_allowlists.delta_api
-    # Home Connections claim their servers are in the UK, but they currently get geo-located to US
-    geo_restriction_countries = ["GB", "IE", "US"]
+    ip_allowlist              = local.cloudfront_ip_allowlists.delta_api
+    geo_restriction_countries = ["GB", "IE"]
   }
   auth = {
     alb = module.public_albs.auth
@@ -361,8 +360,7 @@ module "cloudfront_distributions" {
       acm_certificate_arn = module.communities_only_ssl_certs.cloudfront_certs["keycloak"].arn
     }
     keycloak_path_ip_allowlist = local.cloudfront_ip_allowlists.delta_api
-    # Home Connections claim their servers are in the UK, but they currently get geo-located to US
-    geo_restriction_countries = ["GB", "IE", "US"]
+    geo_restriction_countries  = ["GB", "IE"]
   }
   cpm = {
     alb = module.public_albs.cpm
