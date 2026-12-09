@@ -19,6 +19,14 @@ Repeat per environment, starting with `test`. Before deploying, merge the HTTPS 
 5. In `delta-marklogic-deploy`, switch self-hosted jobs to `runs-on: <env>-ephemeral` without `self-hosted`. Keep GitHub environment protections and OIDC roles unchanged; jobs already using staging for `staging1` should use `staging-ephemeral`. Check deploy, test, backup, restore, and import jobs. Use the [GitHub-hosted AMI workflow](../../../.github/workflows/build-marklogic-ami.yml) instead of switching the duplicate Packer job.
 6. Confirm a job succeeds, its EC2 instance terminates, and its CloudWatch logs remain available. Then rerun the deployment with **stack: `infrastructure`** to remove that environment's permanent runner and patch window. This also removes the old runner log groups; preserve them first if needed. Remove any remaining offline legacy registration in GitHub.
 
+## Deploy the test Playwright fleet
+
+1. Add `communitiesuk/delta` to the existing runner GitHub App installation (`5783568`). Keep `communitiesuk/delta-marklogic-deploy` selected. The app needs **Repository Administration: Read and write** and **Actions: Read-only**.
+2. In the test AWS account, create `/delta-test-playwright/webhook-secret` as a SecureString with a new secret. The fleet uses the existing `/delta-test-ephemeral/app-key-base64` parameter.
+3. Run **Deploy Delta Common Infrastructure** for `test`, first with **stack: `infrastructure`** to create the runner subnet and apply the UK/IE restriction, then with **stack: `ephemeral-runner`**. Both steps must finish before the new Playwright workflow can run.
+4. Add a **Workflow jobs** webhook to `communitiesuk/delta`. Use the Playwright webhook URL from the deployment summary and the secret from step 2. Keep SSL verification on and select `application/json`.
+5. Run the **Playwright Tests** workflow in `delta` after its runner change lands. If you need to switch back to GitHub-hosted runners, remove the test website and auth geo restrictions first.
+
 ## Check the saved App key
 
 If a job waits for a runner and the scale-up Lambda logs `ERR_OSSL_UNSUPPORTED` or `DECODER routines::unsupported` while signing the GitHub App JWT, check the value saved in Parameter Store. From an AWS CLI session authenticated to the environment's account, run the following with Node.js installed. Replace `staging` in the parameter name for test or production. This prints the parameter version on success, never the key.

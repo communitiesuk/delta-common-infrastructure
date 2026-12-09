@@ -90,6 +90,11 @@ module "networking" {
   vpc_flow_cloudwatch_log_expiration_days = local.cloudwatch_log_expiration_days
   alarms_sns_topic_arn                    = module.notifications.alarms_sns_topic_arn
   security_alarms_sns_topic_arn           = module.notifications.security_sns_topic_arn
+  playwright_target_domains = [
+    "delta.${var.primary_domain}",
+    "auth.delta.${var.primary_domain}",
+    "mail.${var.secondary_domain}",
+  ]
 }
 
 resource "tls_private_key" "bastion_ssh_key" {
@@ -213,8 +218,7 @@ module "cloudfront_distributions" {
       aliases             = ["delta.${var.primary_domain}"]
       acm_certificate_arn = module.communities_only_ssl_certs.cloudfront_certs["delta"].arn
     }
-    # So GitHub Actions can access for end to end tests
-    geo_restriction_countries = null
+    geo_restriction_countries = ["GB", "IE"]
     # We don't want to IP restrict test (yet)
     client_error_rate_alarm_threshold_percent = 15
   }
@@ -233,8 +237,7 @@ module "cloudfront_distributions" {
       aliases             = ["auth.delta.${var.primary_domain}"]
       acm_certificate_arn = module.communities_only_ssl_certs.cloudfront_certs["keycloak"].arn
     }
-    # So GitHub Actions can access for end to end tests
-    geo_restriction_countries = null
+    geo_restriction_countries = ["GB", "IE"]
   }
   cpm = {
     alb = module.public_albs.cpm

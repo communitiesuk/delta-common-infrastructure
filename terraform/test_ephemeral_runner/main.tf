@@ -31,6 +31,18 @@ module "fleet" {
   logging_retention_in_days = 30
 }
 
+module "playwright" {
+  source = "../modules/ephemeral_github_runner"
+
+  environment               = "test"
+  playwright                = true
+  artifact_directory        = "${path.module}/.terraform/runner-artifacts"
+  logging_retention_in_days = 30
+}
+
 output "webhook_url" { value = module.fleet.webhook_url }
 output "runner_log_groups" { value = module.fleet.runner_log_groups }
 output "runner_binaries_syncer_name" { value = module.fleet.runner_binaries_syncer_name }
+output "playwright_webhook_url" { value = module.playwright.webhook_url }
+output "playwright_runner_log_groups" { value = module.playwright.runner_log_groups }
+output "playwright_runner_binaries_syncer_name" { value = module.playwright.runner_binaries_syncer_name }

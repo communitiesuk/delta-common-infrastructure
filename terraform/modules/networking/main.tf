@@ -2,6 +2,16 @@ data "aws_region" "current" {}
 data "aws_caller_identity" "current" {}
 
 locals {
+  # See https://docs.github.com/en/actions/hosting-your-own-runners/about-self-hosted-runners#communication-between-self-hosted-runners-and-github
+  github_actions_tls_domains = [
+    "github.com", "api.github.com",
+    "codeload.github.com",
+    "objects.githubusercontent.com", "objects-origin.githubusercontent.com", "github-releases.githubusercontent.com", "github-registry-files.githubusercontent.com", "release-assets.githubusercontent.com",
+    ".actions.githubusercontent.com",
+    "actions-results-receiver-production.githubapp.com",
+  ]
+  playwright_runner_enabled = length(var.playwright_target_domains) > 0
+
   firewall_config = {
     bastion = {
       cidr                 = local.bastion_subnet_cidr_10
@@ -12,13 +22,7 @@ locals {
     github_runner = {
       cidr                 = local.github_runner_cidr_10
       http_allowed_domains = []
-      # See https://docs.github.com/en/actions/hosting-your-own-runners/about-self-hosted-runners#communication-between-self-hosted-runners-and-github
-      tls_allowed_domains = [
-        "github.com", "api.github.com",
-        "codeload.github.com",
-        "objects.githubusercontent.com", "objects-origin.githubusercontent.com", "github-releases.githubusercontent.com", "github-registry-files.githubusercontent.com", "release-assets.githubusercontent.com",
-        ".actions.githubusercontent.com",
-        "actions-results-receiver-production.githubapp.com",
+      tls_allowed_domains = concat(local.github_actions_tls_domains, [
         "sts.eu-west-1.amazonaws.com", # For getting AWS credentials via OIDC
         # Custom rule for productionresultssa*.blob.core.windows.net in firewall.tf to support the wildcard
         ".amazonlinux.com",
@@ -30,11 +34,21 @@ locals {
         "developer.marklogic.com",
         ".gradle.org",
         "repo.maven.apache.org",
-        "repo1.maven.org"
-
-      ]
+        "repo1.maven.org",
+      ])
       sid_offset = 300
     }
+    playwright_runner = local.playwright_runner_enabled ? {
+      cidr                 = local.playwright_runner_cidr
+      http_allowed_domains = []
+      tls_allowed_domains = concat(local.github_actions_tls_domains, [
+        ".amazonlinux.com", # Runner bootstrap
+        "corretto.github.io", "corretto.aws",
+        "repo.maven.apache.org", "repo1.maven.org",
+        "mcr.microsoft.com", ".data.mcr.microsoft.com",
+      ], var.playwright_target_domains)
+      sid_offset = 4300
+    } : null
     ad_dc_private_subnets = {
       cidr                 = local.ad_dc_subnet_cidr_10
       http_allowed_domains = []
@@ -184,6 +198,7 @@ locals {
     aws_subnet.ml_restore_rehearsal_private_subnets,
     aws_subnet.mailhog,
     aws_subnet.auth_service,
+    aws_subnet.playwright_runner,
     [aws_subnet.dap_export_rotation_lambda],
     [aws_subnet.ldaps_ca_server, aws_subnet.ad_management_server, aws_subnet.github_runner]
   )

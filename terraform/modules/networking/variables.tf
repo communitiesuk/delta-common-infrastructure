@@ -58,6 +58,12 @@ variable "auth_server_domains" {
   description = "To allow through firewall for API"
 }
 
+variable "playwright_target_domains" {
+  description = "HTTPS test endpoints for the Playwright subnet. An empty list disables the subnet."
+  type        = list(string)
+  default     = []
+}
+
 variable "apply_aws_shield_to_nat_gateway" {
   type = bool
 }

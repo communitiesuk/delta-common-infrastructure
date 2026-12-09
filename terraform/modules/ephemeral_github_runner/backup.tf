@@ -1,10 +1,12 @@
 data "aws_kms_alias" "marklogic_backup" {
-  name = "alias/ml-backups-${var.environment}"
+  count = var.playwright ? 0 : 1
+  name  = "alias/ml-backups-${var.environment}"
 }
 
 # The backup script clears the workflow's OIDC credentials before creating S3 prefix markers.
 # tfsec:ignore:aws-iam-no-policy-wildcards
 resource "aws_iam_policy" "backup_markers" {
+  count       = var.playwright ? 0 : 1
   name        = "${local.name}-backup-markers"
   description = "Allow the MarkLogic backup script to create prefix markers in this environment"
   policy = jsonencode({
@@ -21,11 +23,16 @@ resource "aws_iam_policy" "backup_markers" {
       {
         Effect   = "Allow"
         Action   = ["kms:GenerateDataKey"]
-        Resource = data.aws_kms_alias.marklogic_backup.target_key_arn
+        Resource = data.aws_kms_alias.marklogic_backup[count.index].target_key_arn
         Condition = {
           StringEquals = { "kms:ViaService" = "s3.${local.region}.amazonaws.com" }
         }
       },
     ]
   })
+}
+
+moved {
+  from = aws_iam_policy.backup_markers
+  to   = aws_iam_policy.backup_markers[0]
 }

@@ -1,11 +1,22 @@
 variable "github_app_id" {
-  description = "Numeric ID of the GitHub App installed on communitiesuk/delta-marklogic-deploy."
+  description = "Numeric ID of the runner GitHub App installed on the fleet repository."
   type        = string
   default     = "5783568"
 
   validation {
     condition     = can(regex("^[1-9][0-9]*$", var.github_app_id))
     error_message = "Provide the numeric GitHub App ID, not the client ID or installation ID."
+  }
+}
+
+variable "playwright" {
+  description = "Provision a test Playwright fleet instead of a MarkLogic deployment fleet."
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = !var.playwright || var.environment == "test"
+    error_message = "Playwright runners are only available in test."
   }
 }
 
