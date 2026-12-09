@@ -254,10 +254,11 @@ locals {
     ))]) if config != null
   ]
 
-  base_firewall_rules = <<EOT
+  github_runner_tls_source = local.playwright_runner_enabled ? "[${local.github_runner_cidr_10},${local.playwright_runner_cidr}]" : local.github_runner_cidr_10
+  base_firewall_rules      = <<EOT
 # Custom rules
 # GitHub runner allow access to productionresultssa*.blob.core.windows.net, see github_runner in networking/main.tf
-pass tls ${local.github_runner_cidr_10} [1024:] -> any 443 (tls.sni; content:"productionresultssa"; startswith; pcre: "/productionresultssa[^.]*\.blob\.core\.windows\.net/"; msg:"Custom GitHub runner rule allow access to productionresultssa*.blob.core.windows.net"; flow:to_server; sid:399;)
+pass tls ${local.github_runner_tls_source} [1024:] -> any 443 (tls.sni; content:"productionresultssa"; startswith; pcre: "/productionresultssa[^.]*\.blob\.core\.windows\.net/"; msg:"Custom GitHub runner rule allow access to productionresultssa*.blob.core.windows.net"; flow:to_server; sid:399;)
 
 # The drop http and tls seem to kick in earlier than only dropping established TCP flows
 drop http any any -> any any (msg:"Drop HTTP traffic without allowlisted Host header"; sid:5001; rev:1;)
@@ -267,7 +268,7 @@ drop tcp any any -> any any (msg:"Drop remaining established TCP traffic"; flow:
 drop tcp  ${aws_vpc.vpc.cidr_block} any <> any ![80,443] (msg:"Drop TCP on ports except 80 and 443"; sid:5004; rev:1;)
 drop ip   any any <> any any (msg:"Drop non-TCP traffic"; ip_proto:!TCP;sid:5005; rev:1;)
   EOT
-  all_firewall_rules  = join("\n\n", [join("\n\n", local.subnet_firewall_rules), local.base_firewall_rules])
+  all_firewall_rules       = join("\n\n", [join("\n\n", local.subnet_firewall_rules), local.base_firewall_rules])
 }
 
 locals {

@@ -4,15 +4,19 @@ data "aws_region" "current" {}
 locals {
   region     = data.aws_region.current.region
   account_id = data.aws_caller_identity.current.account_id
-  name       = "delta-${var.environment}-ephemeral"
-  repository = "communitiesuk/delta-marklogic-deploy"
-  label      = "${var.environment}-ephemeral"
+  name       = "delta-${local.label}"
+  repository = var.playwright ? "communitiesuk/delta" : "communitiesuk/delta-marklogic-deploy"
+  label      = var.playwright ? "test-playwright" : "${var.environment}-ephemeral"
   network    = var.environment == "production" ? "prod" : var.environment
+  subnet     = var.playwright ? "playwright-runner" : "github-runner"
 
   parameters = {
-    for key in ["app-key-base64", "webhook-secret"] : key => {
-      name = "/${local.name}/${key}"
-      arn  = "arn:aws:ssm:${local.region}:${local.account_id}:parameter/${local.name}/${key}"
+    for key, prefix in {
+      app-key-base64 = "delta-${var.environment}-ephemeral"
+      webhook-secret = local.name
+      } : key => {
+      name = "/${prefix}/${key}"
+      arn  = "arn:aws:ssm:${local.region}:${local.account_id}:parameter/${prefix}/${key}"
     }
   }
 }
@@ -23,7 +27,7 @@ data "aws_vpc" "runner" {
 
 data "aws_subnet" "runner" {
   vpc_id = data.aws_vpc.runner.id
-  tags   = { Name = "github-runner-private-subnet-${local.network}" }
+  tags   = { Name = "${local.subnet}-private-subnet-${local.network}" }
 
   lifecycle {
     postcondition {
@@ -50,7 +54,7 @@ resource "aws_security_group" "runner" {
 
   dynamic "egress" {
     # Match the MarkLogic ingress ports in ../marklogic/ports.tf, excluding SSH.
-    for_each = toset([7997, 8000, 8001, 8002, 8050, 8053, 8055, 8058, 8140, 8141, 8142, 8143, 8144, 8150, 8240, 8250, 8255])
+    for_each = var.playwright ? toset([]) : toset([7997, 8000, 8001, 8002, 8050, 8053, 8055, 8058, 8140, 8141, 8142, 8143, 8144, 8150, 8240, 8250, 8255])
     content {
       description = "Private MarkLogic port ${egress.value}"
       protocol    = "tcp"
@@ -141,7 +145,7 @@ module "runners" {
   associate_public_ipv4_address        = false
   enable_managed_runner_security_group = false
   runner_additional_security_group_ids = [aws_security_group.runner.id]
-  runner_iam_role_managed_policy_arns  = [aws_iam_policy.backup_markers.arn]
+  runner_iam_role_managed_policy_arns  = aws_iam_policy.backup_markers[*].arn
 
   enable_ssm_on_runners     = false
   enable_cloudwatch_agent   = true

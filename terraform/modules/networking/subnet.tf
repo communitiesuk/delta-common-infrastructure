@@ -19,6 +19,7 @@ locals {
   auth_service_cidr_10                = cidrsubnet(aws_vpc.vpc.cidr_block, 6, 14)  # 56.0/22
   ml_restore_rehearsal_subnet_cidr_10 = cidrsubnet(aws_vpc.vpc.cidr_block, 6, 15)  # 60.0/22
   dap_export_rotation_lambda_cidr_10  = cidrsubnet(aws_vpc.vpc.cidr_block, 6, 16)  # 64.0/22
+  playwright_runner_cidr              = cidrsubnet(aws_vpc.vpc.cidr_block, 8, 68)  # 68.0/24
   public_cidr_10                      = cidrsubnet(aws_vpc.vpc.cidr_block, 6, 32)  # 128.0/22
   firewall_cidr_8                     = cidrsubnet(aws_vpc.vpc.cidr_block, 8, 254) # 254.0/24
   nat_gateway_cidr_8                  = cidrsubnet(aws_vpc.vpc.cidr_block, 8, 255) # 255.0/24
@@ -124,6 +125,15 @@ resource "aws_subnet" "github_runner" {
   availability_zone       = data.aws_availability_zones.available.names[0]
   map_public_ip_on_launch = false
   tags                    = { Name = "github-runner-private-subnet-${var.environment}" }
+}
+
+resource "aws_subnet" "playwright_runner" {
+  count                   = local.playwright_runner_enabled ? 1 : 0
+  cidr_block              = local.playwright_runner_cidr
+  vpc_id                  = aws_vpc.vpc.id
+  availability_zone       = data.aws_availability_zones.available.names[0]
+  map_public_ip_on_launch = false
+  tags                    = { Name = "playwright-runner-private-subnet-${var.environment}" }
 }
 
 resource "aws_subnet" "cpm_private" {
