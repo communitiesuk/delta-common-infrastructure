@@ -57,6 +57,11 @@ variable "origin_read_timeout" {
   default     = 60
 }
 
+variable "playwright_geo_header" {
+  type    = string
+  default = null
+}
+
 variable "wait_for_deployment" {
   type = bool
 }

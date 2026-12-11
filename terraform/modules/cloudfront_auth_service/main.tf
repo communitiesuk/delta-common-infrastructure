@@ -51,6 +51,15 @@ resource "aws_cloudfront_distribution" "main" {
       name  = local.cloudfront_key_header
       value = var.cloudfront_key
     }
+
+    # WAF sees the viewer token; the origin only receives this replacement.
+    dynamic "custom_header" {
+      for_each = var.playwright_geo_header == null ? [] : [var.playwright_geo_header]
+      content {
+        name  = custom_header.value
+        value = "redacted"
+      }
+    }
   }
 
   enabled         = true

@@ -6,6 +6,14 @@ variable "environment" {
   type = string
 }
 
+variable "playwright_geo_rule" {
+  type = object({
+    arn         = string
+    header_name = string
+  })
+  default = null
+}
+
 variable "auth_waf_per_ip_rate_limit" {
   type        = number
   default     = 200

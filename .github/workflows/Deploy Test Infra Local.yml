@@ -67,6 +67,7 @@ jobs:
         run: echo "The checked out branch is ${{ github.ref_name }}"
 
       - name: Configure AWS
+        if: github.event.inputs.ENVIRONMENT != 'test'
         uses: aws-actions/configure-aws-credentials@v6.3.1
         with:
           role-to-assume: ${{ github.event.inputs.DEPLOYMENT_ROLE }}
@@ -99,7 +100,7 @@ jobs:
       - name: Terraform init
         working-directory: ${{ github.event.inputs.TF_WORKING_DIRECTORY }}
         id: init
-        run: terraform init -no-color
+        run: terraform init -no-color ${{ github.event.inputs.ENVIRONMENT == 'test' && '-backend=false' || '' }}
 
       - name: Terraform validate
         working-directory: ${{ github.event.inputs.TF_WORKING_DIRECTORY }}
@@ -107,11 +108,13 @@ jobs:
         run: terraform validate -no-color
 
       - name: Terraform plan
+        if: github.event.inputs.ENVIRONMENT != 'test'
         working-directory: ${{ github.event.inputs.TF_WORKING_DIRECTORY }}
         id: plan
         run: terraform plan -input=false -no-color -out=tfplan
 
       - name: Terraform show
+        if: github.event.inputs.ENVIRONMENT != 'test'
         working-directory: ${{ github.event.inputs.TF_WORKING_DIRECTORY }}
         id: show
         run: terraform show -no-color tfplan
@@ -216,6 +219,7 @@ jobs:
         run: terraform init -no-color
 
       - name: Terraform plan
+        if: github.event.inputs.ENVIRONMENT != 'test'
         working-directory: ${{ github.event.inputs.TF_WORKING_DIRECTORY }}
         id: plan
         run: terraform plan -input=false -no-color -out=tfplan
@@ -223,4 +227,8 @@ jobs:
       - name: Terraform apply
         working-directory: ${{ github.event.inputs.TF_WORKING_DIRECTORY }}
         id: apply
-        run: terraform apply -auto-approve 
+        env:
+          TF_VAR_delta_playwright_geo_token: ${{ secrets.DELTA_PLAYWRIGHT_GEO_TOKEN }}
+          TF_VAR_mailhog_playwright_geo_token: ${{ secrets.MAILHOG_PLAYWRIGHT_GEO_TOKEN }}
+          TF_VAR_playwright_geo_enforce: ${{ vars.PLAYWRIGHT_GEO_ENFORCE || 'false' }}
+        run: terraform apply -auto-approve -input=false
