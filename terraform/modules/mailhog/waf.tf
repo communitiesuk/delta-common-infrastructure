@@ -46,6 +46,28 @@ resource "aws_wafv2_web_acl" "mailhog" {
     }
   }
 
+  rule {
+    name     = "aws-managed-bad-inputs"
+    priority = 1
+
+    override_action {
+      none {}
+    }
+
+    statement {
+      managed_rule_group_statement {
+        name        = "AWSManagedRulesKnownBadInputsRuleSet"
+        vendor_name = "AWS"
+      }
+    }
+
+    visibility_config {
+      cloudwatch_metrics_enabled = true
+      metric_name                = "mailhog-${var.environment}-bad-inputs"
+      sampled_requests_enabled   = false
+    }
+  }
+
   visibility_config {
     cloudwatch_metrics_enabled = true
     metric_name                = "mailhog-${var.environment}"
