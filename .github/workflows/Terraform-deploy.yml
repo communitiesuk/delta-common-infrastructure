@@ -62,7 +62,7 @@ jobs:
 
       - name: Configure AWS
         if: env.TEST_INFRASTRUCTURE != 'true'
-        uses: aws-actions/configure-aws-credentials@v6.3.1
+        uses: aws-actions/configure-aws-credentials@v6.3.2
         with:
           role-to-assume: ${{ env.DEPLOYMENT_ROLE }}
           role-session-name: ${{ env.DEPLOYMENT_SESSION_NAME }}
@@ -163,7 +163,7 @@ jobs:
 
     steps:
       - name: Configure AWS
-        uses: aws-actions/configure-aws-credentials@v6.3.1
+        uses: aws-actions/configure-aws-credentials@v6.3.2
         with:
           role-to-assume: ${{ env.DEPLOYMENT_ROLE }}
           role-session-name: ${{ env.DEPLOYMENT_SESSION_NAME }}
