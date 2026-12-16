@@ -104,7 +104,7 @@ resource "aws_cloudwatch_log_group" "webhook" {
 # tfsec:ignore:aws-lambda-enable-tracing[version=8.1.1] tfsec:ignore:aws-s3-enable-bucket-logging[version=8.1.1] tfsec:ignore:aws-sqs-enable-queue-encryption[version=8.1.1]
 module "runners" {
   source  = "github-aws-runners/github-runner/aws"
-  version = "8.1.1"
+  version = "8.1.2"
 
   prefix     = local.name
   aws_region = local.region
