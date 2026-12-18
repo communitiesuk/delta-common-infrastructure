@@ -101,10 +101,10 @@ resource "aws_cloudwatch_log_group" "webhook" {
 
 # tfsec cannot resolve tracing on the nested watcher Lambdas or the S3 logging
 # target wired through its bucket policy. The retry queues use AWS default encryption.
-# tfsec:ignore:aws-lambda-enable-tracing[version=8.1.1] tfsec:ignore:aws-s3-enable-bucket-logging[version=8.1.1] tfsec:ignore:aws-sqs-enable-queue-encryption[version=8.1.1]
+# tfsec:ignore:aws-lambda-enable-tracing[version=8.1.2] tfsec:ignore:aws-s3-enable-bucket-logging[version=8.1.2] tfsec:ignore:aws-sqs-enable-queue-encryption[version=8.1.2]
 module "runners" {
   source  = "github-aws-runners/github-runner/aws"
-  version = "8.1.1"
+  version = "8.1.2"
 
   prefix     = local.name
   aws_region = local.region
