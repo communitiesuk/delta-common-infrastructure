@@ -37,6 +37,14 @@ variable "security_sns_topic_global_arn" {
   type        = string
 }
 
+variable "playwright_geo_rule" {
+  type = object({
+    arn         = string
+    header_name = string
+  })
+  default = null
+}
+
 variable "blocked_ip_addresses" {
   type    = list(string)
   default = ["13.41.22.180/32", "13.42.130.170/32", "3.8.148.193/32", "18.170.123.141/32", "35.177.201.135/32"]

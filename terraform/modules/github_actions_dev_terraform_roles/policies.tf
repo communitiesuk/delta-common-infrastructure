@@ -18,9 +18,9 @@ data "aws_iam_policy_document" "github_actions_terraform_plan_assume_role" {
     }
 
     condition {
-      test = "StringLike"
+      test = "StringEquals"
       values = [
-        "repo:communitiesuk/delta-common-infrastructure:*"
+        "repo:communitiesuk/delta-common-infrastructure:ref:refs/heads/main"
       ]
       variable = "token.actions.githubusercontent.com:sub"
     }

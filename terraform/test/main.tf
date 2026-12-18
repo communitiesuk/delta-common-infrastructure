@@ -206,6 +206,10 @@ module "cloudfront_distributions" {
   alarms_sns_topic_global_arn              = module.notifications.alarms_sns_topic_global_arn
   wait_for_deployment                      = false
   security_sns_topic_global_arn            = module.notifications.security_sns_topic_global_arn
+  playwright_geo_rule = {
+    arn         = module.delta_playwright_geo_rule.arn
+    header_name = module.delta_playwright_geo_rule.header_name
+  }
 
   delta = {
     alb = module.public_albs.delta
@@ -213,7 +217,7 @@ module "cloudfront_distributions" {
       aliases             = ["delta.${var.primary_domain}"]
       acm_certificate_arn = module.communities_only_ssl_certs.cloudfront_certs["delta"].arn
     }
-    # So GitHub Actions can access for end to end tests
+    # WAF applies the geo restriction and the Playwright exception.
     geo_restriction_countries = null
     # We don't want to IP restrict test (yet)
     client_error_rate_alarm_threshold_percent = 15
@@ -233,7 +237,7 @@ module "cloudfront_distributions" {
       aliases             = ["auth.delta.${var.primary_domain}"]
       acm_certificate_arn = module.communities_only_ssl_certs.cloudfront_certs["keycloak"].arn
     }
-    # So GitHub Actions can access for end to end tests
+    # WAF applies the geo restriction and the Playwright exception.
     geo_restriction_countries = null
   }
   cpm = {
@@ -421,6 +425,10 @@ module "mailhog" {
   public_subnet_ids                    = [for subnet in module.networking.public_subnets : subnet.id]
   patch_maintenance_window             = module.mailhog_patch_maintenance_window
   patch_cloudwatch_log_expiration_days = local.patch_cloudwatch_log_expiration_days
+  playwright_geo_rule = {
+    arn         = module.mailhog_playwright_geo_rule.arn
+    header_name = module.mailhog_playwright_geo_rule.header_name
+  }
   public_dns = {
     zone_id     = var.secondary_domain_zone_id
     base_domain = var.secondary_domain

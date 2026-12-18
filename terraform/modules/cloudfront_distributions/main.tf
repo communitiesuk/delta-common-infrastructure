@@ -16,6 +16,7 @@ module "delta_website_waf" {
     "SizeRestrictions_QUERYSTRING", # To allow long query strings - fix for MSD-80376
   ]
   ip_allowlist                   = var.delta.ip_allowlist
+  playwright_geo_rule            = var.playwright_geo_rule
   cloudwatch_log_expiration_days = var.waf_cloudwatch_log_expiration_days
   alarms_sns_topic_global_arn    = var.alarms_sns_topic_global_arn
   security_sns_topic_global_arn  = var.security_sns_topic_global_arn
@@ -61,6 +62,7 @@ module "auth_waf" {
   excluded_rules                 = ["CrossSiteScripting_BODY"]
   ip_allowlist                   = var.api.ip_allowlist
   ip_allowlist_uri_path_regex    = ["^/keycloak/", "/realms/delta/", "^/delta-api/"]
+  playwright_geo_rule            = var.playwright_geo_rule
   cloudwatch_log_expiration_days = var.waf_cloudwatch_log_expiration_days
   alarms_sns_topic_global_arn    = var.alarms_sns_topic_global_arn
   security_sns_topic_global_arn  = var.security_sns_topic_global_arn
@@ -73,6 +75,7 @@ module "delta_cloudfront" {
   access_logs_prefix             = "delta"
   waf_acl_arn                    = module.delta_website_waf.acl_arn
   cloudfront_key                 = var.delta.alb.cloudfront_key
+  playwright_geo_header          = try(var.playwright_geo_rule.header_name, null)
   origin_domain                  = var.delta.alb.dns_name
   cloudfront_domain              = var.delta.domain
   is_ipv6_enabled                = var.delta.ip_allowlist == null
@@ -105,6 +108,7 @@ module "auth_cloudfront" {
   access_logs_prefix             = "keycloak"
   waf_acl_arn                    = module.auth_waf.acl_arn
   cloudfront_key                 = var.auth.alb.cloudfront_key
+  playwright_geo_header          = try(var.playwright_geo_rule.header_name, null)
   origin_domain                  = var.auth.alb.dns_name
   cloudfront_domain              = var.auth.domain
   is_ipv6_enabled                = false

@@ -43,6 +43,7 @@ env:
   DEPLOYMENT_ROLE: ${{ inputs.environment == 'production' && 'arn:aws:iam::468442790030:role/terraform-prod-deployment-role' || 'arn:aws:iam::486283582667:role/terraform-test-deployment-role' }}
   DEPLOYMENT_SESSION_NAME: github-actions-${{ inputs.environment }}-terraform-deployment
   TERRAFORM_VERSION: "1.9.3"
+  TEST_INFRASTRUCTURE: ${{ inputs.environment == 'test' && inputs.stack == 'infrastructure' }}
 
 jobs:
   plan:
@@ -60,6 +61,7 @@ jobs:
         run: echo "The checked out branch is ${{ github.ref_name }}"
 
       - name: Configure AWS
+        if: env.TEST_INFRASTRUCTURE != 'true'
         uses: aws-actions/configure-aws-credentials@v6.3.2
         with:
           role-to-assume: ${{ env.DEPLOYMENT_ROLE }}
@@ -85,7 +87,7 @@ jobs:
       - name: Terraform init
         working-directory: ${{ env.TF_WORKING_DIRECTORY }}
         id: init
-        run: terraform init -no-color ${{ inputs.stack == 'ephemeral-runner' && '-lockfile=readonly' || '-upgrade' }}
+        run: terraform init -no-color ${{ env.TEST_INFRASTRUCTURE == 'true' && '-backend=false' || '' }} ${{ inputs.stack == 'ephemeral-runner' && '-lockfile=readonly' || '-upgrade' }}
 
       - name: Terraform validate
         working-directory: ${{ env.TF_WORKING_DIRECTORY }}
@@ -93,17 +95,19 @@ jobs:
         run: terraform validate -no-color
 
       - name: Terraform plan
+        if: env.TEST_INFRASTRUCTURE != 'true'
         working-directory: ${{ env.TF_WORKING_DIRECTORY }}
         id: plan
         run: terraform plan -input=false -no-color -out=tfplan
 
       - name: Terraform show
+        if: env.TEST_INFRASTRUCTURE != 'true'
         working-directory: ${{ env.TF_WORKING_DIRECTORY }}
         id: show
         run: terraform show -no-color tfplan > tfplan.txt
 
       - name: Save Terraform Plan
-        if: always()
+        if: always() && env.TEST_INFRASTRUCTURE != 'true'
         uses: actions/upload-artifact@v7.0.2
         with:
           name: terraform-plan-${{ inputs.environment }}
@@ -113,7 +117,7 @@ jobs:
           retention-days: 3
 
       - name: Save Lambda Packages
-        if: inputs.stack != 'ephemeral-runner'
+        if: inputs.stack != 'ephemeral-runner' && env.TEST_INFRASTRUCTURE != 'true'
         uses: actions/upload-artifact@v7.0.2
         with:
           name: lambda-packages
@@ -131,7 +135,7 @@ jobs:
           retention-days: 3
 
       - name: Post Plan Summary
-        if: always()
+        if: always() && env.TEST_INFRASTRUCTURE != 'true'
         working-directory: ${{ env.TF_WORKING_DIRECTORY }}
         run: |
           {
@@ -179,13 +183,14 @@ jobs:
         run: terraform init -no-color ${{ inputs.stack == 'ephemeral-runner' && '-lockfile=readonly' || '-upgrade' }}
 
       - name: Download Terraform Plan
+        if: env.TEST_INFRASTRUCTURE != 'true'
         uses: actions/download-artifact@v8.0.2
         with:
           name: terraform-plan-${{ inputs.environment }}
           path: ${{ env.TF_WORKING_DIRECTORY }}
 
       - name: Download Lambda Packages
-        if: inputs.stack != 'ephemeral-runner'
+        if: inputs.stack != 'ephemeral-runner' && env.TEST_INFRASTRUCTURE != 'true'
         uses: actions/download-artifact@v8.0.2
         with:
           name: lambda-packages
@@ -199,11 +204,26 @@ jobs:
           path: ${{ env.TF_WORKING_DIRECTORY }}/.terraform/runner-artifacts
 
       - name: Terraform apply
+        if: env.TEST_INFRASTRUCTURE != 'true'
         working-directory: ${{ env.TF_WORKING_DIRECTORY }}
         id: apply
         run: |
           set -o pipefail
           terraform apply -auto-approve tfplan 2>&1 | tee apply_output.txt
+
+      - name: Plan and apply test infrastructure without uploading the plan
+        if: env.TEST_INFRASTRUCTURE == 'true'
+        working-directory: ${{ env.TF_WORKING_DIRECTORY }}
+        env:
+          TF_VAR_delta_playwright_geo_token: ${{ secrets.DELTA_PLAYWRIGHT_GEO_TOKEN }}
+          TF_VAR_mailhog_playwright_geo_token: ${{ secrets.MAILHOG_PLAYWRIGHT_GEO_TOKEN }}
+          TF_VAR_playwright_geo_enforce: ${{ vars.PLAYWRIGHT_GEO_ENFORCE || 'false' }}
+        run: |
+          umask 077
+          plan="$RUNNER_TEMP/test-infrastructure.tfplan"
+          trap 'rm -f -- "$plan"' EXIT
+          terraform plan -input=false -no-color -out="$plan"
+          terraform apply -input=false -no-color "$plan"
 
       - name: Verify runner retry queue encryption
         if: inputs.stack == 'ephemeral-runner'
@@ -220,7 +240,7 @@ jobs:
           done
 
       - name: Post Apply Summary
-        if: always()
+        if: always() && env.TEST_INFRASTRUCTURE != 'true'
         working-directory: ${{ env.TF_WORKING_DIRECTORY }}
         run: |
           {

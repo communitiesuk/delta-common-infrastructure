@@ -25,6 +25,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7.0.1
       - name: Configure AWS credentials
+        if: github.event_name == 'push'
         uses: aws-actions/configure-aws-credentials@v6.3.2
         with:
           role-to-assume: arn:aws:iam::486283582667:role/github-actions-terraform-ci-plan-read-only
@@ -34,14 +35,18 @@ jobs:
         with:
           terraform_version: 1.9.3
       - name: Terraform init
-        run: terraform init -input=false
+        run: terraform init -input=false ${{ github.event_name == 'pull_request' && '-backend=false' || '' }}
         working-directory: terraform/test
       - name: Terraform validate
         run: terraform validate
         working-directory: terraform/test
       - name: Terraform plan
+        if: github.event_name == 'push'
         run: terraform plan -input=false -refresh=false -lock=false
         working-directory: terraform/test
+        env:
+          TF_VAR_delta_playwright_geo_token: '0000000000000000000000000000000000000000000000000000000000000000'
+          TF_VAR_mailhog_playwright_geo_token: '1111111111111111111111111111111111111111111111111111111111111111'
   plan_staging:
     name: Staging Terraform plan
     runs-on: ubuntu-latest
@@ -54,6 +59,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7.0.1
       - name: Configure AWS credentials
+        if: github.event_name == 'push'
         uses: aws-actions/configure-aws-credentials@v6.3.2
         with:
           role-to-assume: arn:aws:iam::486283582667:role/github-actions-terraform-ci-plan-read-only
@@ -63,12 +69,13 @@ jobs:
         with:
           terraform_version: 1.9.3
       - name: Terraform init
-        run: terraform init -input=false
+        run: terraform init -input=false ${{ github.event_name == 'pull_request' && '-backend=false' || '' }}
         working-directory: terraform/staging
       - name: Terraform validate
         run: terraform validate
         working-directory: terraform/staging
       - name: Terraform plan
+        if: github.event_name == 'push'
         run: terraform plan -input=false -refresh=false -lock=false
         working-directory: terraform/staging
   validate_production:

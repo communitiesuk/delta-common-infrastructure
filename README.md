@@ -52,6 +52,14 @@ GitHub Actions is the CI/CD platform of choice for minimal maintenance, plus it 
 * A workflow validates all of the terraform config in all pull requests and merges to main
 * There is also an "apply" workflow which can be dispatched from the Actions tab to deploy to test and staging
 
+### Test environment geo restriction
+
+The test website, auth service and MailHog use AWS WAF to restrict access to the UK and Ireland. The API and CPM policies are unchanged. GitHub-hosted Playwright jobs can bypass the geo rule, but not the existing application authentication or other WAF rules.
+
+1. Generate two different tokens with `openssl rand -hex 32`. Set `DELTA_PLAYWRIGHT_GEO_TOKEN` and `MAILHOG_PLAYWRIGHT_GEO_TOKEN` in the protected `test` environment in this repo and as Actions secrets in `communitiesuk/delta`. Only expose the infrastructure secrets to trusted deployment refs and reviewers. The saved Terraform plan and encrypted remote state contain the token values; never upload the raw plan or state.
+2. Deploy the test infrastructure with **Deploy Delta Common Infrastructure** (`test`, `infrastructure`), leaving `PLAYWRIGHT_GEO_ENFORCE` unset or `false`. The WAF rules count requests they would block, without changing access. Pull request validation runs without AWS credentials; the main-branch plan uses placeholders, not the deployment secrets.
+3. Verify Playwright sign-in and MailHog access, then set the infrastructure `test` environment variable `PLAYWRIGHT_GEO_ENFORCE` to `true` and redeploy. Verify calls from the UK or Ireland without a token, overseas calls with missing or wrong tokens (`403`), and a Playwright run from outside the UK and Ireland. To roll back, set `PLAYWRIGHT_GEO_ENFORCE` to `false` and redeploy.
+
 ## tfsec
 
 This repository uses [tfsec](https://aquasecurity.github.io/tfsec/) to scan the Terraform code for potential security issues.

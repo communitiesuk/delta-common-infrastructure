@@ -51,6 +51,11 @@ variable "origin_read_timeout" {
   description = "Read timeout for the website origin in seconds. Note that the default quota limit for this is 60, to increase above that request a quota increase first."
 }
 
+variable "playwright_geo_header" {
+  type    = string
+  default = null
+}
+
 variable "wait_for_deployment" {
   type = bool
 }

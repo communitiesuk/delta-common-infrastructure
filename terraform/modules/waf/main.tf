@@ -58,10 +58,47 @@ resource "aws_wafv2_web_acl" "waf_acl" {
     allow {}
   }
 
+  dynamic "data_protection_config" {
+    for_each = var.playwright_geo_rule == null ? [] : [var.playwright_geo_rule.header_name]
+    content {
+      data_protection {
+        action = "SUBSTITUTION"
+        field {
+          field_type = "SINGLE_HEADER"
+          field_keys = [data_protection_config.value]
+        }
+      }
+    }
+  }
+
   visibility_config {
     cloudwatch_metrics_enabled = true
     metric_name                = local.metric_names.main
     sampled_requests_enabled   = true
+  }
+
+  dynamic "rule" {
+    for_each = var.playwright_geo_rule == null ? [] : [var.playwright_geo_rule]
+    content {
+      name     = "playwright-geo"
+      priority = 80 + local.priority_base
+
+      override_action {
+        none {}
+      }
+
+      statement {
+        rule_group_reference_statement {
+          arn = rule.value.arn
+        }
+      }
+
+      visibility_config {
+        cloudwatch_metrics_enabled = true
+        metric_name                = "${var.prefix}playwright-geo"
+        sampled_requests_enabled   = false
+      }
+    }
   }
 
   rule {
