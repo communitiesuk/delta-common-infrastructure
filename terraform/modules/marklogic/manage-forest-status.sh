@@ -1,5 +1,5 @@
 #!/bin/bash
-# Replica forests are those whose name contains "rep1" or "replica". Target status after restart: open.
+# Replica forests are those whose name contains "rep1" or "replica".
 
 set -euo pipefail
 
@@ -35,7 +35,12 @@ if ! command -v jq &>/dev/null; then
 fi
 
 curl_api() {
-  curl -sS --connect-timeout 10 --digest -u "${ML_USER}:${ML_PASSWORD}" "$@"
+  curl --fail-with-body -sS --connect-timeout 10 \
+    --digest -u "${ML_USER}:${ML_PASSWORD}" "$@"
+}
+
+url_encode() {
+  printf '%s' "$1" | jq -sRr @uri
 }
 
 # GET list of forests; return JSON (default view)
@@ -51,13 +56,40 @@ get_forests_list_status() {
 # GET forest status by id or name
 get_forest_status() {
   local id_or_name="$1"
-  curl_api -H "Accept: application/json" "${BASE_URL}/forests/${id_or_name}?view=status&format=json"
+  local encoded_id_or_name
+  encoded_id_or_name=$(url_encode "$id_or_name")
+  curl_api -H "Accept: application/json" "${BASE_URL}/forests/${encoded_id_or_name}?view=status&format=json"
 }
 
-# POST restart on a forest
-restart_forest() {
+# POST a state transition on a forest
+set_forest_state() {
   local id_or_name="$1"
-  curl_api -X POST -d "state=restart" -H "Content-Type: application/x-www-form-urlencoded" "${BASE_URL}/forests/${id_or_name}"
+  local target_state="$2"
+  local encoded_id_or_name
+  encoded_id_or_name=$(url_encode "$id_or_name")
+  local curl_status
+  if curl_api -X POST "${BASE_URL}/forests/${encoded_id_or_name}?state=${target_state}"; then
+    return 0
+  else
+    curl_status=$?
+  fi
+  if [[ "$curl_status" -eq 52 ]]; then
+    log "MarkLogic closed the response connection while changing ${id_or_name} to ${target_state}; verifying state."
+    return 0
+  fi
+  return "$curl_status"
+}
+
+restart_forest() {
+  set_forest_state "$1" restart
+}
+
+mount_forest() {
+  set_forest_state "$1" mount
+}
+
+unmount_forest() {
+  set_forest_state "$1" unmount
 }
 
 # Extract replica forest id/name: forests whose name matches REPLICA_NAME_PATTERN (rep1 or replica by default).
@@ -79,7 +111,11 @@ get_replica_forest_ids() {
 
 # Get state from forest status JSON (status-properties.state.value or legacy forest-state)
 forest_state() {
-  echo "$1" | jq -r '
+  if [[ $# -gt 0 ]]; then
+    printf '%s' "$1"
+  else
+    cat
+  fi | jq -r '
     .["forest-status"]["status-properties"]["state"]["value"] //
     .["forest-status"]["forest-state"] //
     .forest_status.forest_state // "unknown"
@@ -92,17 +128,20 @@ is_forest_open() {
 }
 
 is_forest_sync() {
-  [[ "$1" == "sync replicating" || "$1" == "async replicating" ]]
+  [[ "$1" == "sync replicating" ]]
 }
 
 wait_for_forest_sync() {
   local id_or_name="$1"
   local deadline
   deadline=$(($(date +%s) + SYNC_TIMEOUT))
-  log "Waiting for forest ${id_or_name} to reach sync/async replicating (timeout ${SYNC_TIMEOUT}s)..."
+  log "Waiting for forest ${id_or_name} to reach sync replicating (timeout ${SYNC_TIMEOUT}s)..."
   while true; do
     local status_json state
-    status_json=$(get_forest_status "$id_or_name")
+    if ! status_json=$(get_forest_status "$id_or_name"); then
+      log "ERROR: Unable to get status for forest ${id_or_name}"
+      return 1
+    fi
     state=$(forest_state "$status_json")
     log "  State: ${state}"
     if is_forest_sync "$state"; then
@@ -110,11 +149,44 @@ wait_for_forest_sync() {
       return 0
     fi
     if [[ $(date +%s) -ge "$deadline" ]]; then
-      log "ERROR: Timeout waiting for forest ${id_or_name} to reach sync/async replicating (last state: ${state})"
+      log "ERROR: Timeout waiting for forest ${id_or_name} to reach sync replicating (last state: ${state})"
       return 1
     fi
     sleep "$POLL_INTERVAL"
   done
+}
+
+wait_for_forest_open() {
+  local id_or_name="$1"
+  local deadline
+  deadline=$(($(date +%s) + SYNC_TIMEOUT))
+  log "Waiting for forest ${id_or_name} to become open (timeout ${SYNC_TIMEOUT}s)..."
+  while true; do
+    local status_json state
+    if ! status_json=$(get_forest_status "$id_or_name"); then
+      log "ERROR: Unable to get status for forest ${id_or_name}"
+      return 1
+    fi
+    state=$(forest_state "$status_json")
+    log "  State: ${state}"
+    if is_forest_open "$state"; then
+      log "Forest ${id_or_name} is now ${state}"
+      return 0
+    fi
+    if [[ $(date +%s) -ge "$deadline" ]]; then
+      log "ERROR: Timeout waiting for forest ${id_or_name} to become open (last state: ${state})"
+      return 1
+    fi
+    sleep "$POLL_INTERVAL"
+  done
+}
+
+primary_forest_name() {
+  local replica_name="$1"
+  case "$replica_name" in
+    *-rep1-on-*) printf '%s\n' "${replica_name%%-rep1-on-*}" ;;
+    *) return 1 ;;
+  esac
 }
 
 list_only() {
@@ -139,7 +211,7 @@ list_only() {
   log "Open replica forests (name matches ${REPLICA_NAME_PATTERN}):"
   while IFS= read -r id; do
     [[ -z "$id" ]] && continue
-    state=$(get_forest_status "$id" | jq -r '.["forest-status"]["status-properties"]["state"]["value"] // .["forest-status"]["forest-state"] // "unknown"')
+    state=$(get_forest_status "$id" | forest_state)
     if is_forest_open "$state"; then
       echo "  ${id} (${state})"
       ((count++)) || true
@@ -165,10 +237,58 @@ main() {
   log "Found ${#replicas[@]} replica forest(s): ${replicas[*]}"
   failed=0
   for id in "${replicas[@]}"; do
-    state=$(get_forest_status "$id" | jq -r '.["forest-status"]["status-properties"]["state"]["value"] // .["forest-status"]["forest-state"] // "unknown"')
-    log "Restarting forest: ${id} (current state: ${state})"
-    if ! restart_forest "$id"; then
-      log "ERROR: Restart request failed for forest ${id}"
+    if ! state=$(get_forest_status "$id" | forest_state); then
+      log "ERROR: Unable to get current status for forest ${id}"
+      ((failed++)) || true
+      continue
+    fi
+    if is_forest_sync "$state"; then
+      log "Skipping forest: ${id} (already ${state})"
+      continue
+    fi
+    if [[ "$state" == "unmounted" ]]; then
+      log "Requesting mount for forest: ${id} (current state: ${state})"
+      if ! mount_forest "$id"; then
+        log "ERROR: Mount request failed for forest ${id}"
+        ((failed++)) || true
+        continue
+      fi
+    elif [[ "$state" == "open" ]]; then
+      local primary primary_state
+      if ! primary=$(primary_forest_name "$id"); then
+        log "ERROR: Replica forest ${id} is open, but its primary cannot be determined"
+        ((failed++)) || true
+        continue
+      fi
+      if ! primary_state=$(get_forest_status "$primary" | forest_state); then
+        log "ERROR: Unable to get current status for primary forest ${primary}"
+        ((failed++)) || true
+        continue
+      fi
+      if ! is_forest_sync "$primary_state"; then
+        log "ERROR: Refusing to unmount open replica ${id}; primary ${primary} is ${primary_state}, not sync replicating"
+        ((failed++)) || true
+        continue
+      fi
+      log "Failing back ${id} to primary ${primary} (current states: ${state} / ${primary_state})"
+      if ! unmount_forest "$id"; then
+        log "ERROR: Unmount request failed for forest ${id}"
+        ((failed++)) || true
+        continue
+      fi
+      if ! wait_for_forest_open "$primary"; then
+        log "ERROR: Primary forest ${primary} did not become open after unmounting ${id}"
+        ((failed++)) || true
+        continue
+      fi
+      log "Requesting mount for forest: ${id}"
+      if ! mount_forest "$id"; then
+        log "ERROR: Mount request failed for forest ${id}"
+        ((failed++)) || true
+        continue
+      fi
+    else
+      log "ERROR: Unexpected state for forest ${id}: ${state}"
       ((failed++)) || true
       continue
     fi
@@ -181,12 +301,12 @@ main() {
     log "Completed with ${failed} failure(s)."
     exit 1
   fi
-  log "All replica forests restarted and reached sync/async replicating."
+  log "All replica forests restarted and reached sync replicating."
 }
 
 usage() {
   echo "Usage: $0 -l|--list          List only open replica forests (name matches rep1 or replica)"
-  echo "       $0 -r|--restart      Restart replica forests and move next when each is sync/async replicating"
+  echo "       $0 -r|--restart      Restart replica forests and move next when each is sync replicating"
   echo ""
   echo "Set ML_HOST, ML_USER, ML_PASSWORD (and optionally ML_PORT) in env or /etc/default/marklogic-manage"
 }
